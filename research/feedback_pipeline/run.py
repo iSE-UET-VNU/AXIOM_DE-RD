@@ -1,5 +1,8 @@
 """Answer feedback pipeline (v1, frozen 2026-12-05) on top of the AXIOM data discovery + EVIE accurate retrieval.
 
+  input     data discovery output (research/data_discovery_qwen/outputs/data_discovery_output.jsonl): per question the
+            adaptive-K prefix of the light ranking (selected_pages, mean 58.9 pages)
+  accurate  EVIE-4.5B V2 skip-blank over the prefix, window rule + stop:10 (cached 2048-D scores) -> top 10 (accurate.py)
   pass1     EVIE top 10 pages -> KDL page text (full pages, EVIE order) -> reader -> judge
   verify    verifier on the same 10 pages: missing_evidence | revise_answer | ok
   retrieve  missing_evidence: EVIE re-retrieval over the adaptive-K prefix with query = question + " " + new_query,
@@ -30,12 +33,14 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
+import accurate  # noqa: E402
 import evie  # noqa: E402
 import llm  # noqa: E402
 import prompts as P  # noqa: E402
 
-INPUTS = {   # name: (default path, bytes, sha256) of the reference run
-    "retrieval": "data/qa_handoff_dd_evie_grid_20261114/qa_handoff/dd_handoff_214/retrieval_for_qa.jsonl",
+INPUTS = {   # name: default path, relative to the repo root (sizes and hashes in README.md)
+    "discovery": "research/data_discovery_qwen/outputs/data_discovery_output.jsonl",
+    "queries": "research/data_discovery_qwen/inputs/queries.jsonl",
     "qrels": "research/data_discovery_qwen/inputs/qrels.jsonl",
     "kdl": "data/work/Cached-Ondemand-Eval/data/work/ondemand_v2/ef7f11811803/kdl/kdl_pages.jsonl",
     "evie_vectors": "data/evie_v2_vectors_dd_handoff_214/evie_v2_vectors",
@@ -77,7 +82,9 @@ def format_gold(answer):
 class Data:
     def __init__(self, a):
         self.paths = {k: Path(getattr(a, k) or ROOT / v) for k, v in INPUTS.items()}
-        self.rows = {r["qid"]: r for r in jl(self.paths["retrieval"])}
+        answers = {r["query_id"]: r["answers"] for r in jl(self.paths["queries"])}
+        self.rows = {r["qid"]: {"qid": r["qid"], "query": r["query"], "answers": answers[r["qid"]], "k": r["k"],
+                                "candidate_pages": r["selected_pages"]} for r in jl(self.paths["discovery"])}
         if a.limit:
             self.rows = dict(list(self.rows.items())[:a.limit])
         self.kdl = {r["page_id"]: r.get("text", "") or "" for r in jl(self.paths["kdl"])}
@@ -85,9 +92,10 @@ class Data:
         for r in jl(self.paths["qrels"]):
             if r["relevance"] > 0:
                 self.gold.setdefault(r["query_id"], {})[r["page_id"]] = r["relevance"]
+        self.top = {}   # EVIE top 10 per question, filled by stage_accurate
 
     def top10(self, q):
-        return [t["page_id"] for t in sorted(self.rows[q]["top10"], key=lambda t: t["rank"])]
+        return self.top[q]
 
     def docs(self, pages):
         return [self.kdl[p] for p in pages if self.kdl[p].strip()]
@@ -132,6 +140,23 @@ def answer_and_judge(cache, d, q, prompt, what):
 
 
 # ------------------------------------------------------------------ stages
+def stage_accurate(d, out, a):
+    scores = accurate.Scores(d.paths["evie_vectors"])
+    rows = []
+    for q, r in d.rows.items():
+        d.top[q], n = accurate.select(q, r["candidate_pages"], scores)
+        g = set(d.gold[q])
+        rows.append({"qid": q, "k": r["k"], "pages_scored": n, "top10": d.top[q], "recall_10": len(g & set(d.top[q])) / len(g)})
+    write(out / "accurate.jsonl", rows)
+    acc = {"mean_k": round(float(np.mean([x["k"] for x in rows])), 2),
+           "mean_pages_scored": round(float(np.mean([x["pages_scored"] for x in rows])), 2),
+           "R@10": round(float(100 * np.mean([x["recall_10"] for x in rows])), 2)}
+    if a.handoff:   # optional: compare with the dd_handoff_214 file of the teammate's run
+        h = {r["qid"]: [t["page_id"] for t in sorted(r["top10"], key=lambda t: t["rank"])] for r in jl(a.handoff)}
+        acc["same_top10_as_handoff"] = f"{sum(h.get(q) == d.top[q] for q in d.rows)}/{len(d.rows)}"
+    return acc
+
+
 def stage_pass1(d, cache, out, a):
     jobs = {q: answer_prompt(r["query"], d.docs(d.top10(q))) for q, r in d.rows.items()}
     with ThreadPoolExecutor(a.workers) as ex:
@@ -192,7 +217,7 @@ def boot(diff, n=10000):
     return [round(float(100 * x.mean()), 2), round(float(100 * np.percentile(m, 2.5)), 2), round(float(100 * np.percentile(m, 97.5)), 2)]
 
 
-def report(d, out, p1, ver, new, plan, res, costs):
+def report(d, out, acc, p1, ver, new, plan, res, costs):
     rows = []
     for q in d.rows:
         fb = res.get(q)
@@ -209,7 +234,7 @@ def report(d, out, p1, ver, new, plan, res, costs):
     C = lambda x: x == "Correct"  # noqa: E731
     lab = lambda k, rs=rows: [sum(r[k] == x for r in rs) for x in llm.LABELS]  # noqa: E731
     summary = {
-        "n": len(rows), "pass1_CPI": lab("pass1"), "final_CPI": lab("final"),
+        "n": len(rows), "accurate": acc, "pass1_CPI": lab("pass1"), "final_CPI": lab("final"),
         "correct_diff_ci": boot([C(r["final"]) - C(r["pass1"]) for r in rows]),
         "fixed": sum(C(r["final"]) and not C(r["pass1"]) for r in rows), "broken": sum(C(r["pass1"]) and not C(r["final"]) for r in rows),
         "verdicts": dict(Counter(str(r["verdict"]) for r in rows)),
@@ -227,6 +252,9 @@ def report(d, out, p1, ver, new, plan, res, costs):
              f"Reader {llm.READER['model']} ({llm.READER['provider']}, reasoning high, {llm.READER['max_tokens']} tokens, seed 0); "
              f"verifier {llm.VERIFIER['model']} ({llm.VERIFIER['provider']}); judge {llm.JUDGE['model']} ({llm.JUDGE['provider']}, 9-field prompt). "
              "Context = KDL full page text of the 10 pages. One generation per prompt.", "",
+             f"Accurate retrieval (EVIE V2 skip-blank, stop:10, cached 2048-D scores): mean K {acc['mean_k']}, "
+             f"mean pages scored {acc['mean_pages_scored']}, R@10 {acc['R@10']}"
+             + (f", top 10 equal to the handoff {acc['same_top10_as_handoff']}" if "same_top10_as_handoff" in acc else ""), "",
              f"| | Correct / Partially / Incorrect | median words |", "|---|---|---:|",
              f"| pass 1 | {pct(summary['pass1_CPI'])} | {summary['median_words'][0]} |",
              f"| after feedback | {pct(summary['final_CPI'])} | {summary['median_words'][1]} |", "",
@@ -241,8 +269,9 @@ def report(d, out, p1, ver, new, plan, res, costs):
         lines.append(f"- {s} (n {x['n']}): Correct {x['pass1_C']} -> {x['final_C']}")
     lines.append(f"\nLive API cost of this run: ${summary['live_cost_usd']}")
     if EXPECTED and len(rows) == EXPECTED.get("n"):
-        ok = all(summary[k] == EXPECTED[k] for k in ("pass1_CPI", "final_CPI", "verdicts"))
-        lines.append(f"\nReproduction check vs expected.json (pass1_CPI, final_CPI, verdicts): {'MATCH' if ok else 'DIFFERENT'}")
+        ok = all(summary[k] == EXPECTED[k] for k in ("pass1_CPI", "final_CPI", "verdicts")) and \
+            all(acc[k] == EXPECTED["accurate"][k] for k in ("mean_k", "mean_pages_scored", "R@10"))
+        lines.append(f"\nReproduction check vs expected.json (accurate R@10, pass1_CPI, final_CPI, verdicts): {'MATCH' if ok else 'DIFFERENT'}")
     (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     return summary
@@ -271,6 +300,7 @@ def main():
     ap.add_argument("--limit", type=int, help="first N questions only (smoke test)")
     for k in INPUTS:
         ap.add_argument(f"--{k.replace('_', '-')}", dest=k, help=f"path override (default {INPUTS[k]})")
+    ap.add_argument("--handoff", help="optional: retrieval_for_qa.jsonl of run dd_handoff_214, to compare the EVIE top 10")
     ap.add_argument("--legacy-cache", help=argparse.SUPPRESS)          # maintainer: research/query_preparation/results/e2e_220/cache
     ap.add_argument("--export-bundle", action="store_true", help=argparse.SUPPRESS)   # maintainer: rewrite cache_bundle/
     a = ap.parse_args()
@@ -280,12 +310,13 @@ def main():
     d = Data(a)
     cache = llm.Cache(online=a.online, legacy_dir=a.legacy_cache)
     queries, pages = evie.Queries(online=a.online), evie.Pages(d.paths["evie_vectors"])
+    acc = stage_accurate(d, out, a)
     p1 = stage_pass1(d, cache, out, a)
     ver = stage_verify(d, cache, out, a, p1)
     new = stage_retrieve(d, out, a, ver, queries, pages)
     plan, res = stage_answer(d, cache, out, a, ver, new)
     costs = sum(x["cost"] for x in p1.values()) + sum(v["cost"] for v in ver.values()) + sum(x["cost"] for x in res.values())
-    report(d, out, p1, ver, new, plan, res, costs)
+    report(d, out, acc, p1, ver, new, plan, res, costs)
     if a.export_bundle:
         print(f"bundle: {cache.export()} LLM replies, {queries.export()} EVIE query vectors")
 

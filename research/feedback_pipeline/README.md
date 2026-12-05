@@ -1,17 +1,28 @@
 # Answer feedback pipeline (v1, frozen 2026-12-05)
 
-This package adds one round of answer feedback after accurate retrieval in the AXIOM pipeline. It runs on the official
-214-question benchmark (Physics 79, Industrial 75, OHR 60). The default run replays every model call from the committed
-cache bundle: it needs no API key, no GPU and no money, and it should print exactly the reference numbers below.
+This package runs the AXIOM pipeline from the data discovery output to the final answer: EVIE accurate retrieval,
+KDL page text, the answer, and one round of answer feedback. It runs on the official 214-question benchmark (Physics 79,
+Industrial 75, OHR 60). The default run replays every model call and every EVIE score from caches: it needs no API key,
+no GPU and no money, and it should print exactly the reference numbers below.
 
-Data discovery (PP-OCRv5 + pdf-inspector, light retrieval, adaptive K) and EVIE accurate retrieval are **not rerun
-here**. Their output is the input file `retrieval_for_qa.jsonl` of run `dd_handoff_214`.
+The whole pipeline is two commands:
+
+```bash
+python research/data_discovery_qwen/run_all.py   # 1. data discovery (optional: its output is committed)
+python research/feedback_pipeline/run.py all     # 2. accurate retrieval + KDL + answer + feedback
+```
+
+Step 1 (PP-OCRv5 + pdf-inspector page text, light retrieval, adaptive K) has its own README in
+`research/data_discovery_qwen/`. It rewrites `outputs/data_discovery_output.jsonl` byte for byte. Step 2 reads that file.
 
 ## Pipeline
 
 ```
-retrieval_for_qa.jsonl (dd_handoff_214)
-  per question: EVIE top 10 pages + adaptive-K prefix (candidate_pages, mean 58.9 pages)
+research/data_discovery_qwen/outputs/data_discovery_output.jsonl
+  per question: the adaptive-K prefix of the light ranking (selected_pages, mean K 58.86)
+      |
+  accurate  EVIE-4.5B V2 (blank image squares skipped) on the prefix: window rule + stop:10 -> top 10
+            (port of the `adaptive` branch's visual stage; cached 2048-D scores; R@10 71.13, mean 30.84 pages scored)
       |
   pass1     top 10 pages -> KDL page text (full pages, EVIE order) -> Qwen3-32B answer -> GPT-4o-mini judge
       |
@@ -56,23 +67,46 @@ Reproduction check vs expected.json (pass1_CPI, final_CPI, verdicts): MATCH
 Options:
 - `--tag NAME` writes to `results/NAME/` instead of `results/reference/`.
 - `--limit N` runs the first N questions only (smoke test; no reproduction check).
-- `--retrieval`, `--qrels`, `--kdl` and `--evie-vectors` override the input paths if your data lives elsewhere.
+- `--discovery`, `--queries`, `--qrels`, `--kdl` and `--evie-vectors` override the input paths if your data lives
+  elsewhere.
+- `--handoff <retrieval_for_qa.jsonl>` (optional) compares the EVIE top 10 with the teammate's `dd_handoff_214` run.
+  Reference: `top 10 equal to the handoff 214/214`; the pages scored per question are equal too.
 - `--workers N` sets the number of threads (default 16).
 
 Offline mode never calls an API. If a prompt is not in the cache, for example because an input file differs, the run
 stops with `offline: no cached ... reply for <stage> <qid>`. Run `check` and compare the hashes below.
 
-## Input data (not in git)
+## Input data
+
+In git (data discovery package, nothing to do):
+
+| Name | Default path | Size | sha256 |
+|---|---|---:|---|
+| discovery | `research/data_discovery_qwen/outputs/data_discovery_output.jsonl` | 2,477,420 B | `ab68c3123b602e89f1a692ad1f279e0b013c79c4a201f126554892b443196005` |
+| queries | `research/data_discovery_qwen/inputs/queries.jsonl` (question text and reference answers) | 147,822 B | `9b53f34d82a5e58088a22934efdb1d2e60d1b801f5b816ebc0f79509bfce4950` |
+| qrels | `research/data_discovery_qwen/inputs/qrels.jsonl` (R@10 and key-gold lines of the report only) | 126,139 B | `b53de3fb67d6abaf047db79b945580eacffc199332bd8abc5863382457514c2f` |
+
+Not in git (too large). Ask the maintainer for the shared-drive copy, and put each one at its default path or pass the
+path with the override flags:
 
 | Name | Default path | Size | sha256 | Where it comes from |
 |---|---|---:|---|---|
-| retrieval | `data/qa_handoff_dd_evie_grid_20261114/qa_handoff/dd_handoff_214/retrieval_for_qa.jsonl` | 8,225,941 B | `0ade36315a15dbda2dec73bf7eca3eae5c013144934a6657ed5335b0b25bf920` | QA handoff of run `dd_handoff_214` (data discovery + EVIE); one line per question with `query`, `answers`, `top10`, `candidate_pages` |
-| qrels | `research/data_discovery_qwen/inputs/qrels.jsonl` | 126,139 B | `b53de3fb67d6abaf047db79b945580eacffc199332bd8abc5863382457514c2f` | in git (data discovery package); used only for the key-gold coverage line of the report |
 | kdl | `data/work/Cached-Ondemand-Eval/data/work/ondemand_v2/ef7f11811803/kdl/kdl_pages.jsonl` | 11,849,858 B | `f4df8f1c0de73bc5cea3ea301c9c22adfcf26ef999429cd4870b12a7bba91f33` | KDL parse of all 5,091 pages, on-demand arms package, bundle `ef7f11811803` (see its `README_TEAMMATES.md`) |
-| evie_vectors | `data/evie_v2_vectors_dd_handoff_214/evie_v2_vectors/` | 748 MB | `vectors_128.f16` `b60549772b068c3276a3240b54b74a415057d64f238686a79c15535c7ff0e550`, `vectors_index.jsonl` `03075f11437add0a6f60e921d444ec7eb190ad154760a9889bb150cbe8e36ec0` | EVIE V2 page token vectors of run `dd_handoff_214`, 128-D (see the `README.md` in that folder) |
+| evie_vectors | `data/evie_v2_vectors_dd_handoff_214/evie_v2_vectors/` (whole folder, 726 MB) | | see below | EVIE V2 cache of run `dd_handoff_214` (see the `README.md` in that folder) |
 
-These files are too large for git. Ask the maintainer for the shared-drive copy and put each one at its default path,
-or pass the path with the override flags.
+Files of the EVIE folder used here:
+
+| File | Size | sha256 | Used by |
+|---|---:|---|---|
+| `scores_2048_v2.npy` | 4,358,024 B | `77cc77f099cf6ada458f2d59bbe10f2f1bb8a2d81062d4fa7daad6e3d6031ba7` | accurate retrieval (2048-D scores, 214 x 5,091) |
+| `query_ids.json` | 6,740 B | `bac083c4a1e559df8ac3794f77961906ef27e3962a68dcec174bd66ccf8e6dad` | accurate retrieval (rows) |
+| `page_ids.json` | 259,713 B | `fbe07437c572d02266784e3c16a70f605b20098f219339bc5b2a693008a4eafa` | accurate retrieval (columns) |
+| `vectors_128.f16` | 748,211,456 B | `b60549772b068c3276a3240b54b74a415057d64f238686a79c15535c7ff0e550` | feedback re-retrieval (128-D page token vectors) |
+| `vectors_index.jsonl` | 482,081 B | `03075f11437add0a6f60e921d444ec7eb190ad154760a9889bb150cbe8e36ec0` | feedback re-retrieval |
+
+The teammate's handoff file `data/qa_handoff_dd_evie_grid_20261114/qa_handoff/dd_handoff_214/retrieval_for_qa.jsonl`
+(sha256 `0ade36315a15dbda2dec73bf7eca3eae5c013144934a6657ed5335b0b25bf920`) is no longer needed; pass it with
+`--handoff` to compare.
 
 Committed in this package:
 
@@ -86,7 +120,7 @@ Committed in this package:
 
 | Step | Setting |
 |---|---|
-| Pass-1 pages | `top10` of `retrieval_for_qa.jsonl`: EVIE-4.5B V2 (blank image squares skipped), 2048-D scores, standard replay rule `stop:10` (scores part of the adaptive-K prefix, then stops). R@10 71.13. |
+| Accurate retrieval (`accurate.py`) | EVIE-4.5B V2 (blank image squares skipped), commit `70b8a2b`, 144 dpi, 2048-D scores. Port of `VisualBranch` in `ondemand/adaptive/branches/visual.py` (branch `adaptive`, commit `b2a79db`; run setting `visual:evie:skip_blank+ppocrv5+stop:10`, refine_k `fixed:10`). Order: the prefix pages of the documents that own the first 10 prefix pages, then the other prefix pages, in light order. Pages are scored one at a time; a page enters when fewer than 10 are scored or it beats the current 10th score; the scan stops after 10 pages in a row that do not enter. Output: the scored pages sorted by (-score, page id), top 10. Scores come from the cached matrix; scoring new questions or pages needs the EVIE page encoder on a GPU (branch `adaptive`: `ondemand/adaptive/services/evie.py`, `colab/evie_encode.sh`), since the 2048-D page vectors were not saved. |
 | Page text | KDL-Frontier-Parser-nano (`kdl_pdf_inspector`: layout, then per-block parsing), full page text, no chunking. The page order is EVIE's, numbered `[1]` to `[n]`. Pages with empty KDL text are dropped; this never happens in a pass-1 top 10. |
 | Reader | `qwen/qwen3-32b` on OpenRouter, provider DeepInfra only (no fallback), reasoning effort high, max 8,192 tokens, temperature 0, seed 0, `<think>` removed. Prompt `prompts.ANSWER_PROMPT`, the pinned QA prompt of `run_adaptive_accurate_qa.py`. |
 | Verifier | `deepseek/deepseek-v4-flash`, DeepInfra only, reasoning effort high, 8,192 tokens, temperature 0, seed 0. Prompt `prompts.VERIFIER_PROMPT` (v1). It asks for `new_query` in the documents' language: French when French stop words outnumber English ones in the 10 pages, otherwise English. |
@@ -101,6 +135,8 @@ Cache keys (so replies are shared with the older research caches):
 - EVIE query: `sha256(f"evie-4.5b|70b8a2b|slice|128\n{query text}")`.
 
 ## Reference results
+
+Accurate retrieval: mean K 58.86, mean 30.84 pages scored, R@10 71.13 (all gold levels).
 
 Reader Qwen3-32B with the pinned answer prompt; judge GPT-4o-mini with the new judge prompt; one generation per prompt;
 n = 214.
@@ -136,7 +172,8 @@ chunks) gives 147 / 49 / 18 (68.7 %) in pass 1. With feedback on ChunkRank chunk
 
 ## Running live (paid)
 
-`--online` calls the APIs only for prompts missing from the cache. With the committed bundle and unchanged inputs it
+`--online` calls the APIs only for prompts missing from the cache. Accurate retrieval always reads the cached 2048-D
+scores, so `--online` works only for the 214 benchmark questions. With the committed bundle and unchanged inputs it
 costs $0. Without any cache, the full run makes 772 calls (280 reader, 278 judge, 214 verifier) and costs about
 **$0.48** (reference run: reader $0.20, verifier $0.21, judge $0.07). A fresh generation will not give exactly
 148 / 47 / 19, because the providers are not deterministic even at temperature 0 and seed 0.
@@ -157,6 +194,7 @@ cached.
 
 | File | Content |
 |---|---|
+| `accurate.jsonl` | per question: K, pages scored by EVIE, top 10, recall@10 |
 | `pass1.jsonl` | per question: pass-1 top 10, answer, words, judgment |
 | `verify.jsonl` | verdict, parts (with WRONG / INCOMPLETE / OK checks and quotes), missing_info, new_query |
 | `retrieve.jsonl` | missing_evidence questions: re-retrieval query and new top 10 |
@@ -168,6 +206,7 @@ cached.
 | File | Role |
 |---|---|
 | `run.py` | stages, routing, report, reproduction check |
+| `accurate.py` | EVIE accurate retrieval: window rule + stop:10 on the cached 2048-D scores |
 | `prompts.py` | answer, verifier, NOTE and judge prompts; stop-word lists for the language test |
 | `llm.py` | OpenRouter calls with pinned provider, response cache, judge parsing |
 | `evie.py` | 128-D page vectors, MaxSim, query vectors (cache, bundle or live Kaggle server) |
