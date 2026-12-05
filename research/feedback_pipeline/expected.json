@@ -1,0 +1,71 @@
+{
+ "n": 214,
+ "pass1_CPI": [
+  145,
+  49,
+  20
+ ],
+ "final_CPI": [
+  148,
+  47,
+  19
+ ],
+ "verdicts": {
+  "ok": 142,
+  "missing_evidence": 42,
+  "revise_answer": 29,
+  "None": 1
+ },
+ "correct_diff_ci": [
+  1.4,
+  -1.87,
+  4.67
+ ],
+ "fixed": 8,
+ "broken": 5,
+ "branches": {
+  "E": {
+   "n": 37,
+   "pass1_CPI": [
+    16,
+    12,
+    9
+   ],
+   "final_CPI": [
+    18,
+    10,
+    9
+   ]
+  },
+  "R": {
+   "n": 29,
+   "pass1_CPI": [
+    10,
+    14,
+    5
+   ],
+   "final_CPI": [
+    11,
+    14,
+    4
+   ]
+  }
+ },
+ "by_source": {
+  "vidore_physics": {
+   "n": 79,
+   "pass1_C": 64,
+   "final_C": 64
+  },
+  "vidore_industrial": {
+   "n": 75,
+   "pass1_C": 43,
+   "final_C": 44
+  },
+  "ohrbench": {
+   "n": 60,
+   "pass1_C": 38,
+   "final_C": 40
+  }
+ }
+}
