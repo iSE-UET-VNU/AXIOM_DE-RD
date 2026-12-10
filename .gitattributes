@@ -1,0 +1,2 @@
+# Prompt files are hashed into the LLM cache keys: keep them byte-identical on every OS.
+research/**/prompts/*.txt text eol=lf

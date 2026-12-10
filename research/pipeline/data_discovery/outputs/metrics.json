@@ -1,0 +1,204 @@
+{
+ "light_retrieval": {
+  "chosen: dense + file score + top-5 files": {
+   "all": {
+    "R@10": 62.24,
+    "nDCG@10": 57.75,
+    "R@20": 73.22,
+    "nDCG@20": 61.27,
+    "R@100": 89.08,
+    "nDCG@100": 66.68,
+    "file_recall@5": 94.39
+   },
+   "vidore_physics": {
+    "R@10": 60.48,
+    "nDCG@10": 56.18,
+    "R@20": 76.66,
+    "nDCG@20": 61.64,
+    "R@100": 97.41,
+    "nDCG@100": 69.02,
+    "file_recall@5": 100.0
+   },
+   "vidore_industrial": {
+    "R@10": 45.89,
+    "nDCG@10": 42.76,
+    "R@20": 56.17,
+    "nDCG@20": 46.06,
+    "R@100": 79.58,
+    "nDCG@100": 53.74,
+    "file_recall@5": 92.0
+   },
+   "ohrbench": {
+    "R@10": 85.0,
+    "nDCG@10": 78.56,
+    "R@20": 90.0,
+    "nDCG@20": 79.79,
+    "R@100": 90.0,
+    "nDCG@100": 79.79,
+    "file_recall@5": 90.0
+   }
+  },
+  "ablation: whole corpus (no top-5 file cut)": {
+   "all": {
+    "R@10": 62.24,
+    "nDCG@10": 57.73,
+    "R@20": 73.8,
+    "nDCG@20": 61.38,
+    "R@100": 90.05,
+    "nDCG@100": 66.8
+   },
+   "vidore_physics": {
+    "R@10": 60.48,
+    "nDCG@10": 56.18,
+    "R@20": 76.66,
+    "nDCG@20": 61.64,
+    "R@100": 96.93,
+    "nDCG@100": 68.88
+   },
+   "vidore_industrial": {
+    "R@10": 45.89,
+    "nDCG@10": 42.74,
+    "R@20": 56.48,
+    "nDCG@20": 46.11,
+    "R@100": 78.85,
+    "nDCG@100": 53.56
+   },
+   "ohrbench": {
+    "R@10": 85.0,
+    "nDCG@10": 78.49,
+    "R@20": 91.67,
+    "nDCG@20": 80.1,
+    "R@100": 95.0,
+    "nDCG@100": 80.62
+   }
+  }
+ },
+ "adaptive_retrieval": {
+  "adaptive K (nested OOF)": {
+   "all": {
+    "mean_k": 58.12,
+    "median_k": 54.5,
+    "p90_k": 100.0,
+    "prefix_recall": 86.69,
+    "prefix_precision": 6.94,
+    "prefix_f1": 11.97,
+    "prefix_ndcg": 66.06
+   },
+   "vidore_physics": {
+    "mean_k": 59.49,
+    "median_k": 57.0,
+    "p90_k": 82.6,
+    "prefix_recall": 92.52,
+    "prefix_precision": 10.84,
+    "prefix_f1": 18.03,
+    "prefix_ndcg": 67.9
+   },
+   "vidore_industrial": {
+    "mean_k": 78.68,
+    "median_k": 85.0,
+    "p90_k": 100.0,
+    "prefix_recall": 77.9,
+    "prefix_precision": 5.38,
+    "prefix_f1": 9.47,
+    "prefix_ndcg": 53.15
+   },
+   "ohrbench": {
+    "mean_k": 30.62,
+    "median_k": 27.0,
+    "p90_k": 50.4,
+    "prefix_recall": 90.0,
+    "prefix_precision": 3.77,
+    "prefix_f1": 7.13,
+    "prefix_ndcg": 79.79
+   }
+  },
+  "fixed K=50": {
+   "all": {
+    "mean_k": 48.57,
+    "median_k": 50.0,
+    "p90_k": 50.0,
+    "prefix_recall": 82.2,
+    "prefix_precision": 7.32,
+    "prefix_f1": 12.29,
+    "prefix_ndcg": 64.69
+   },
+   "vidore_physics": {
+    "mean_k": 50.0,
+    "median_k": 50.0,
+    "p90_k": 50.0,
+    "prefix_recall": 89.3,
+    "prefix_precision": 11.72,
+    "prefix_f1": 19.23,
+    "prefix_ndcg": 66.8
+   },
+   "vidore_industrial": {
+    "mean_k": 50.0,
+    "median_k": 50.0,
+    "p90_k": 50.0,
+    "prefix_recall": 68.47,
+    "prefix_precision": 6.67,
+    "prefix_f1": 11.24,
+    "prefix_ndcg": 50.4
+   },
+   "ohrbench": {
+    "mean_k": 44.92,
+    "median_k": 50.0,
+    "p90_k": 50.0,
+    "prefix_recall": 90.0,
+    "prefix_precision": 2.34,
+    "prefix_f1": 4.48,
+    "prefix_ndcg": 79.79
+   }
+  },
+  "fixed K=100": {
+   "all": {
+    "mean_k": 93.99,
+    "median_k": 100.0,
+    "p90_k": 100.0,
+    "prefix_recall": 89.08,
+    "prefix_precision": 4.42,
+    "prefix_f1": 8.0,
+    "prefix_ndcg": 66.88
+   },
+   "vidore_physics": {
+    "mean_k": 100.0,
+    "median_k": 100.0,
+    "p90_k": 100.0,
+    "prefix_recall": 97.41,
+    "prefix_precision": 6.72,
+    "prefix_f1": 12.04,
+    "prefix_ndcg": 69.63
+   },
+   "vidore_industrial": {
+    "mean_k": 100.0,
+    "median_k": 100.0,
+    "p90_k": 100.0,
+    "prefix_recall": 79.58,
+    "prefix_precision": 4.17,
+    "prefix_f1": 7.56,
+    "prefix_ndcg": 53.64
+   },
+   "ohrbench": {
+    "mean_k": 78.55,
+    "median_k": 100.0,
+    "p90_k": 100.0,
+    "prefix_recall": 90.0,
+    "prefix_precision": 1.71,
+    "prefix_f1": 3.25,
+    "prefix_ndcg": 79.79
+   }
+  }
+ },
+ "questions": {
+  "n": 214,
+  "excluded": [
+   "ohrbench::803adf07-c9f4-4910-8c12-277ff7aaac7e",
+   "ohrbench::85bb98a2-00c5-4c67-9343-4e3c70487b7c",
+   "ohrbench::88e9648f-a993-4d8a-8f68-49ad9ce6c492",
+   "ohrbench::9291d162-10f7-44da-97ea-36b87ab53a1f",
+   "ohrbench::a4f8b342-072c-411b-bf4c-89fc7c926c46",
+   "vidore_physics::326"
+  ]
+ },
+ "reproduction_check": {}
+}

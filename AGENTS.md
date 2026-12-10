@@ -28,17 +28,24 @@ sparse retriever over rendered page images.
     modules; use the local library/benchmark runners for experiments.
   - `src/evaluation/`: benchmark adapters, retrieval metrics and answer
     generation/judging. It reads parser output; it does not parse documents.
-- `research/data_discovery/`: experimental on-demand discovery pipeline.
-  It starts with cheap page extraction/BM25 and can optionally perform accurate
-  ingestion and downstream QA.
-- `research/experiments/`: benchmark runners and analysis scripts still cited
-  in this file (one-off scripts were moved to `archive/`).
-- `research/query_preparation/`: query-side processing (keyword extraction,
-  decomposition), its driver, the query review UI and git-ignored `results/`.
-  Active research direction as of 2026-11-10; see its `README.md`.
-- `research/baselines/hierarchical_light/`: the hierarchical light BM25
-  baseline and the `ondemand` package (`enfr`, `PageBM25`) imported by the
-  query-preparation and adaptive-K code (formerly `_repro_retrieval_baseline/`).
+- `research/pipeline/`: the current AXIOM pipeline, one folder per block of the
+  pipeline diagram: `data_discovery/` (light preparation incl. page text from
+  the PDFs, light retrieval, adaptive selection), `accurate_retrieval/` (EVIE
+  ranking; score update of the ranking list), `adaptive_decision/` (KDL
+  parsing, adaptive QA: the reader answers part by part with evidence pages;
+  while a part is missing, the EVIE scores (min-max to [0, 1]) of the pages it
+  read move half way to 1 (evidence) or to 0 (not used), and it reads the 10
+  best scores again). Entry point `research/pipeline/run.py`;
+  see its `README.md` and `PROVENANCE.md` files. Formerly
+  `research/data_discovery_qwen/` and `research/feedback_pipeline/`.
+- Removed from the working tree on 2026-12-07 (not used by the pipeline):
+  `research/data_discovery/` (first on-demand discovery), `research/experiments/`
+  (benchmark runners and analyses cited below), `research/query_preparation/`,
+  `research/adaptive/` and `research/baselines/` (hierarchical light BM25
+  baseline and its `ondemand` package; its page-text and KDL steps moved to
+  `research/pipeline/`). Every path of this file under those folders still
+  exists in commit `ed5bee7`: `git show ed5bee7:<path>`, or
+  `git worktree add ../axiom_ed5bee7 ed5bee7` to run them.
 - Convention: new research outputs go to `research/<topic>/results/`
   (git-ignored); large shared caches stay in `data/work/` and must not be moved,
   because many scripts reference them by fixed path.
@@ -62,7 +69,7 @@ sparse retriever over rendered page images.
 Read the more detailed local docs when working in a subsystem:
 
 - `README.md`
-- `research/data_discovery/README.md`
+- `research/pipeline/README.md`
 - `src/evaluation/README.md`
 - `src/retrieval/README.md`
 

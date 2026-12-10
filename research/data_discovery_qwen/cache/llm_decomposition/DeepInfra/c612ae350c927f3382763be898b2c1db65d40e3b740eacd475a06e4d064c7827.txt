@@ -1,1 +1,0 @@
-{"scope": ["refueling military aircraft ... engines remain operational"], "topic": [], "anchor": [], "discard": ["Explain how the manual addresses safety risks associated with"], "answer_shape": "document_summary", "relations": []}

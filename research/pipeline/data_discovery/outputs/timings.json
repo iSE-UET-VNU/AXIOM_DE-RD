@@ -1,0 +1,28 @@
+{
+ "environment": {
+  "python": "3.12.13",
+  "machine": "arm64",
+  "mode": "replay"
+ },
+ "1_light_preparation": {
+  "load_pages_s": 0.058,
+  "page_vectors_cache_s": 0.082,
+  "wall_s": 0.143
+ },
+ "2_light_retrieval": {
+  "query_vectors_cache_s": 0.004,
+  "retrieval_wall_s_all_questions": 0.587,
+  "retrieval_ms_per_query": 2.74,
+  "mean_candidates": 93.99,
+  "lists_shorter_than_100": 24,
+  "wall_s_including_ablations": 1.247
+ },
+ "3_adaptive_retrieval": {
+  "features_ms_per_query": 0.097,
+  "nested_oof_train_s": 1.384,
+  "final_model_fit_s": 0.079,
+  "predict_ms_per_query": 0.002,
+  "wall_s": 1.494
+ },
+ "total_wall_s": 2.91
+}

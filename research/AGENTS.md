@@ -1,5 +1,9 @@
 # Research handoff: abstraction-instance fusion
 
+> 2026-12-07: `research/experiments/`, `research/data_discovery/`, `research/query_preparation/`,
+> `research/adaptive/` and `research/baselines/` were removed from the working tree; the scripts named below are in commit `ed5bee7`
+> (`git show ed5bee7:<path>`). The current pipeline is `research/pipeline/`.
+
 This file is the handoff for the research branch that studies how to combine
 cheap lexical evidence from PDF-inspector with visual-semantic evidence from
 V-SPLADE. It supplements the repository-level AGENTS.md. Preserve unrelated
